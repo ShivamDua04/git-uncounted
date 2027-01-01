@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "git-uncounted"
+description = "Find the commits GitHub leaves off your contribution graph, and why."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "ShivamDua04" }]
+keywords = ["git", "github", "contributions", "contribution-graph", "cli"]
+classifiers = ["Environment :: Console", "Intended Audience :: Developers", "Topic :: Software Development :: Version Control :: Git"]
+dynamic = ["version"]
+
+[project.urls]
+Homepage = "https://github.com/ShivamDua04/git-uncounted"
+Issues = "https://github.com/ShivamDua04/git-uncounted/issues"
+
+[project.scripts]
+git-uncounted = "git_uncounted:main"
+
+[tool.setuptools]
+py-modules = ["git_uncounted"]
+
+[tool.setuptools.dynamic]
+version = { attr = "git_uncounted.__version__" }
