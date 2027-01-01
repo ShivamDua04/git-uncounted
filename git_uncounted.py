@@ -13,7 +13,7 @@ import re
 import subprocess
 import sys
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 SKIP = {"node_modules", "Library", "venv", "vendor", "target", "build", "dist", "__pycache__"}
 # Addresses GitHub cannot link to anyone: no real domain, or one reserved for private and example use.
@@ -168,11 +168,16 @@ def look(repo, emails, names):
     }
 
 
-def identity(args):
-    """Your addresses and names: from the options, else from Git's settings."""
+def identity(args, repos):
+    """Your addresses and names: from the options, else from Git's settings, both the global ones and each repository's own."""
     def setting(key):
-        return subprocess.run(["git", "config", "--global", "--get-all", key], stdout=subprocess.PIPE).stdout.decode("utf-8", "replace").split("\n")
-    written = [e.strip() for e in (args.email or setting("user.email")) if e.strip()]
+        everywhere = subprocess.run(["git", "config", "--global", "--get-all", key], stdout=subprocess.PIPE).stdout.decode("utf-8", "replace")
+        return [v for s in [everywhere, *(text(r, "config", "--get-all", key, check=False) for r in repos)] for v in s.split("\n")]
+    for e in args.email or []:
+        if not can_link(e):
+            raise Problem(f"GitHub cannot link {e} to any account, so it cannot be one of yours there.")
+    # A setting such as me@localhost is the very problem to report, so it is not taken as one of your addresses.
+    written = [e.strip() for e in (args.email or setting("user.email")) if can_link(e)]
     emails = {e.lower(): e for e in reversed(written)}  # compared in lower case, shown as written
     names = {n.strip().casefold() for n in (args.name or setting("user.name")) if n.strip()}
     return emails, names
@@ -337,8 +342,8 @@ def main(argv=None):
         p = argparse.ArgumentParser(prog="git uncounted", description="Find the commits GitHub leaves off your contribution graph, and why.",
                                     epilog='To correct an address, see: git uncounted fix --help')
         p.add_argument("folders", nargs="*", default=["."], metavar="FOLDER", help="where to look for repositories (default: here)")
-        p.add_argument("--email", action="append", help="an address on your GitHub account; repeat for more (default: Git's global user.email)")
-        p.add_argument("--name", action="append", help="a name you commit under; repeat for more (default: Git's global user.name)")
+        p.add_argument("--email", action="append", help="an address on your GitHub account; repeat for more (default: user.email in Git's settings)")
+        p.add_argument("--name", action="append", help="a name you commit under; repeat for more (default: user.name in Git's settings)")
         p.add_argument("--json", action="store_true", help="print everything as JSON")
         p.add_argument("--check", action="store_true", help="exit with 1 if a commit is signed with the wrong address")
         p.add_argument("--version", action="version", version=__version__)
@@ -346,9 +351,9 @@ def main(argv=None):
         repos = list(find_repos(args.folders))
         if not repos:
             raise Problem("No Git repositories found here.")
-        emails, names = identity(args)
+        emails, names = identity(args, repos)
         if not emails:
-            raise Problem("Git does not know your address. Say which ones are on your GitHub account:\n  git uncounted --email you@example.com\n"
+            raise Problem("Git has no address for you that GitHub could link. Say which ones are on your GitHub account:\n  git uncounted --email you@example.com\n"
                           "Your private one is at https://github.com/settings/emails, and looks like 123+name@users.noreply.github.com.")
         names |= names_for(repos, emails)
         results = [look(r, emails, names) for r in repos]

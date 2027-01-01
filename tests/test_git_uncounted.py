@@ -111,6 +111,30 @@ class Looking(Case):
         self.pushed(r)
         self.assertEqual(self.look("--email", ME[1], "--email", "ada@oldjob.com"), {"engine": {}})
 
+    def settings(self, *lines):
+        with open(os.environ["GIT_CONFIG_GLOBAL"], "w") as f:
+            f.write("\n".join(["[init]", "\tdefaultBranch = main", *lines]) + "\n")
+
+    def test_an_address_set_in_one_repository_is_enough(self):
+        self.settings()
+        r = self.repo()
+        self.git(r, "config", "user.email", "ada@real.dev")
+        self.commit(r, "one")
+        self.pushed(r)
+        self.assertEqual(self.look(), {"engine": {}})
+
+    def test_a_bad_address_in_the_settings_is_not_trusted(self):
+        r = self.repo()
+        self.commit(r, "one", ("ada", "ada@localhost"))
+        self.pushed(r)
+        self.settings("[user]", "\temail = ada@localhost")
+        code, _, err = self.run_tool(r)
+        self.assertEqual(code, 2)
+        self.assertIn("no address for you", err)
+        self.git(r, "config", "user.email", "ada@real.dev")
+        self.assertEqual(self.look(), {"engine": {"impossible": 1}})
+        self.assertEqual(self.run_tool(r, "--email", "ada@localhost")[0], 2)
+
     def test_worktrees_count_once(self):
         r = self.repo()
         self.commit(r, "one")

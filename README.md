@@ -34,7 +34,7 @@ Needs Python 3.9 or newer, and Git. Once installed, Git finds it as `git uncount
     git uncounted ~/code ~/work   # several places
     git uncounted --email me@home.dev --email 123+me@users.noreply.github.com
 
-Tell it every address on your GitHub account with `--email`. Without it, Git's global `user.email` is used.
+Tell it every address on your GitHub account with `--email`. Without it, the `user.email` in Git's settings is used, both the global one and each repository's own.
 
 | It says | Why GitHub leaves it out | What helps |
 |---|---|---|
