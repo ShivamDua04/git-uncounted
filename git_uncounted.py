@@ -13,17 +13,18 @@ import re
 import subprocess
 import sys
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 SKIP = {"node_modules", "Library", "venv", "vendor", "target", "build", "dist", "__pycache__"}
 # Addresses GitHub cannot link to anyone: no real domain, or one reserved for private and example use.
 PRIVATE = re.compile(r"(^|\.)(localhost|localdomain|local|lan|home|internal|invalid|test|example|example\.(com|org|net))$", re.I)
 IDENT = re.compile(rb"^(author|committer) (.*) ?<([^>]*)> (-?\d+ [+-]\d{4})$")
 
-IMPOSSIBLE, UNLINKED, BRANCH, UNPUSHED, NO_REMOTE = "impossible", "unlinked", "branch", "unpushed", "no-remote"
+IMPOSSIBLE, UNLINKED, FORK, BRANCH, UNPUSHED, NO_REMOTE = "impossible", "unlinked", "fork", "branch", "unpushed", "no-remote"
 WHY = {
     IMPOSSIBLE: "signed with an address GitHub cannot link to anyone",
     UNLINKED: "signed with your name but another address",
+    FORK: "in what looks like a fork, and not in the original",
     BRANCH: "pushed, but not on the default branch",
     UNPUSHED: "not pushed yet",
     NO_REMOTE: "in a repository that is not on GitHub",
@@ -77,14 +78,29 @@ def find_repos(folders, depth=6):
                 yield path
 
 
-def github_remote(repo):
-    """The remote on github.com whose commits would count: origin if it is one, else the first."""
-    found = []
+def github_remotes(repo):
+    """{remote: "owner/name"} for every remote on github.com, in lower case."""
+    found = {}
     for line in text(repo, "config", "--get-regexp", r"^remote\..*\.url$", check=False).splitlines():
         key, _, url = line.partition(" ")
-        if re.search(r"(^|@|//)([^/@]*@)?(www\.|ssh\.)?github\.com[:/]", url, re.I):
-            found.append(key[len("remote."):-len(".url")])
-    return "origin" if "origin" in found else (found[0] if found else None)
+        m = re.search(r"(?:^|@|//)(?:[^/@]*@)?(?:www\.|ssh\.)?github\.com(?::\d+/|[:/])/*(.+?)(?:\.git)?/*$", url, re.I)
+        if m:
+            found[key[len("remote."):-len(".url")]] = m[1].lower()
+    return found
+
+
+def github_remote(repo):
+    """The remote on github.com you push to: origin if it is one, else the first."""
+    found = github_remotes(repo)
+    return "origin" if "origin" in found else next(iter(found), None)
+
+
+def original(repo, remote):
+    """The default branch of the repository this one was forked from, by the usual name "upstream", if it was fetched."""
+    found = github_remotes(repo)
+    if "upstream" in found and remote != "upstream" and found["upstream"] != found[remote]:
+        return default_branch(repo, "upstream")
+    return None
 
 
 def default_branch(repo, remote):
@@ -112,6 +128,8 @@ def look(repo, emails, names):
     counted = [r for r in [main, f"refs/remotes/{remote}/gh-pages"] if r and text(repo, "rev-parse", "-q", "--verify", r, check=False)]
     on_main = set(commits(repo, *counted)) if counted else set()
     pushed = set(commits(repo, f"--remotes={remote}")) if remote else set()
+    source = original(repo, remote) if remote else None
+    in_source = set(commits(repo, source)) if source else set()
     # The old version of a history that was already corrected is often still around, on a backup branch say.
     corrected = {same for _, email, same in every.values() if email.lower() in emails}
     mine, found = 0, {}
@@ -128,8 +146,12 @@ def look(repo, emails, names):
             continue  # someone else's
         elif not remote:
             why = NO_REMOTE
+        elif sha in in_source:
+            why = None
         elif sha not in pushed:
             why = UNPUSHED
+        elif source:
+            why = FORK
         elif sha not in on_main:
             why = BRANCH
         else:
@@ -191,14 +213,16 @@ def report(results, emails, color):
         to = next((e for e in emails.values() if can_link(e)), "you@example.com")
         print("  An address GitHub cannot link: make a corrected copy of the history, only if you wrote those commits:")
         print(f"    git -C {quote(r['path'])} uncounted fix --from {quote(p['email'] or '')} --to {quote('Your Name <' + to + '>')}")
+    if FORK in seen:
+        print("  In a fork: open a pull request. The commits count once they are merged into the original.")
     if BRANCH in seen:
         print("  Not on the default branch: merge the branch. Squash merges count once, for the squashed commit.")
     if UNPUSHED in seen:
         print("  Not pushed: git push.")
     if NO_REMOTE in seen:
         print("  Not on GitHub: create a repository there and push, if the work can be shared.")
-    print("\nThis cannot see: whether a repository is a fork (commits in forks do not count), which addresses are on your account,")
-    print("or private work. Private repositories only show if you turn on private contributions in your profile.")
+    print("\nThis cannot see: a fork without an \"upstream\" remote, which addresses are on your account, or private work.")
+    print("Private repositories only show if you turn on private contributions in your profile.")
 
 
 def quote(s):

@@ -40,6 +40,7 @@ Tell it every address on your GitHub account with `--email`. Without it, Git's g
 |---|---|---|
 | an address GitHub cannot link | `me@localhost` or `me@MacBook.local` cannot be added to an account | `git uncounted fix` |
 | your name but another address | The address is not on your account, as far as you told it | [Add the address](https://github.com/settings/emails). Nothing is rewritten |
+| in what looks like a fork | Commits in a fork only count once the original has them. Needs a remote called `upstream`, fetched | Open a pull request |
 | not on the default branch | Only the default branch and `gh-pages` count | Merge it |
 | not pushed yet | GitHub has not seen it | `git push` |
 | not on GitHub | The same | Publish it, if it can be shared |
@@ -63,7 +64,7 @@ Rewriting shared history means everyone with a clone has to clone again. **Only 
 
 ## What it cannot see
 
-- Whether a repository is a fork. Commits in forks do not count until they are merged upstream.
+- A fork that has no `upstream` remote. Add one with `git remote add upstream URL` and run `git fetch upstream`.
 - Which addresses are on your account. It only knows what you tell it.
 - Merge commits, which it leaves out of the counts.
 - Private work is hidden on your profile unless you [turn on private contributions](https://docs.github.com/en/account-and-profile/how-tos/contribution-settings).

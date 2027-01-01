@@ -129,9 +129,28 @@ class Looking(Case):
     def test_remotes_on_github(self):
         r = self.repo(url=None)
         for url, yes in [("git@github.com:ada/x.git", True), ("ssh://git@github.com/ada/x", True), ("https://token@github.com/ada/x", True),
-                         ("https://github.com.evil.dev/ada/x", False), ("https://gitlab.com/github.com/x", False)]:
+                         ("ssh://git@ssh.github.com:443/ada/x.git", True), ("https://github.com.evil.dev/ada/x", False), ("https://gitlab.com/github.com/x", False)]:
             self.git(r, "config", "remote.origin.url", url)
-            self.assertEqual(bool(tool.github_remote(r)), yes, url)
+            self.assertEqual(tool.github_remotes(r), {"origin": "ada/x"} if yes else {}, url)
+
+    def fork(self, upstream):
+        """One commit that was merged into the original, one that is only in the fork, one not pushed."""
+        r = self.repo()
+        self.git(r, "remote", "add", "upstream", upstream)
+        self.commit(r, "merged")
+        self.git(r, "update-ref", "refs/remotes/upstream/main", "main")
+        self.commit(r, "only in the fork")
+        self.pushed(r)
+        self.commit(r, "local")
+        return r
+
+    def test_commits_in_a_fork_wait_for_the_original(self):
+        self.fork("https://github.com/babbage/engine.git")
+        self.assertEqual(self.look(), {"engine": {"fork": 1, "unpushed": 1}})
+
+    def test_the_same_repository_twice_is_not_a_fork(self):
+        self.fork("git@github.com:Ada/Engine.git")
+        self.assertEqual(self.look(), {"engine": {"unpushed": 1}})
 
     def test_check_sets_the_exit_code(self):
         r = self.repo()
